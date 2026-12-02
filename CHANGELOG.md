@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- `set_terminal_title()` writes to the controlling terminal on POSIX so redirected stdout is not polluted.
+
 ## [4.1.0] - 2026-11-12
 ### Added
 - Support Python 3.15.

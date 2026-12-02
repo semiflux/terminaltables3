@@ -55,8 +55,63 @@ def test_posix_terminal_size_reads_ioctl_dimensions(monkeypatch):
     assert terminal_size() == (117, 31)
 
 
+class FakeTerminal:
+    def __init__(self):
+        self.value = ""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def write(self, value):
+        self.value += value
+
+
 @pytest.mark.parametrize("title", ["Café", "Café".encode("utf-8")])
-def test_posix_terminal_title_accepts_text_and_bytes(monkeypatch, capsys, title):
+def test_posix_terminal_title_writes_to_controlling_terminal(monkeypatch, title):
     monkeypatch.setattr("terminaltables3.terminal_io.IS_WINDOWS", False)
+    terminal = FakeTerminal()
+
+    def fake_open(path, mode, encoding):
+        assert (path, mode, encoding) == ("/dev/tty", "w", "utf-8")
+        return terminal
+
+    monkeypatch.setattr("terminaltables3.terminal_io.open", fake_open, raising=False)
     assert set_terminal_title(title)
-    assert capsys.readouterr().out == "\x1b]0;Café\x07"
+    assert terminal.value == "\x1b]0;Café\x07"
+
+
+def test_posix_terminal_title_without_terminal_returns_false(monkeypatch, capsys):
+    monkeypatch.setattr("terminaltables3.terminal_io.IS_WINDOWS", False)
+
+    def fake_open(*args, **kwargs):
+        raise OSError("no controlling terminal")
+
+    monkeypatch.setattr("terminaltables3.terminal_io.open", fake_open, raising=False)
+    assert not set_terminal_title("Café")
+    assert capsys.readouterr().out == ""
+
+
+def test_posix_terminal_title_falls_back_to_terminal_stdout(monkeypatch):
+    monkeypatch.setattr("terminaltables3.terminal_io.IS_WINDOWS", False)
+
+    def fake_open(*args, **kwargs):
+        raise OSError("no controlling terminal")
+
+    class Tty:
+        def __init__(self):
+            self.value = ""
+
+        def isatty(self):
+            return True
+
+        def write(self, value):
+            self.value += value
+
+    stdout = Tty()
+    monkeypatch.setattr("terminaltables3.terminal_io.sys.stdout", stdout)
+    monkeypatch.setattr("terminaltables3.terminal_io.open", fake_open, raising=False)
+    assert set_terminal_title("Café")
+    assert stdout.value == "\x1b]0;Café\x07"

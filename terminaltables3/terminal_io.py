@@ -73,13 +73,29 @@ def terminal_size(kernel32=None) -> Tuple[int, int]:
     return width, height
 
 
+def _write_to_controlling_terminal(sequence: str) -> bool:
+    """Write an escape sequence to the controlling terminal.
+
+    :param str sequence: Escape sequence to write.
+
+    :return: True if the sequence was written.
+    :rtype: bool
+    """
+    try:
+        with open("/dev/tty", "w", encoding="utf-8") as terminal:
+            terminal.write(sequence)
+    except OSError:
+        return False
+    return True
+
+
 def set_terminal_title(title: Union[str, bytes], kernel32=None) -> bool:
     """Set the terminal title.
 
     :param title: The title to set (string, unicode, bytes accepted).
     :param kernel32: Optional mock kernel32 object. For testing.
 
-    :return: If title changed successfully (Windows only, always True on Linux/OSX).
+    :return: If title changed successfully (Windows and POSIX; False when no terminal is available).
     :rtype: bool
     """
     title_bytes = title.encode("utf-8") if isinstance(title, str) else title
@@ -95,5 +111,10 @@ def set_terminal_title(title: Union[str, bytes], kernel32=None) -> bool:
         return kernel32.SetConsoleTitleW(title) != 0
 
     # Linux/OSX.
-    sys.stdout.write("\033]0;" + title_bytes.decode("utf-8", errors="replace") + "\007")
-    return True
+    sequence = "\033]0;" + title_bytes.decode("utf-8", errors="replace") + "\007"
+    if _write_to_controlling_terminal(sequence):
+        return True
+    if sys.stdout.isatty():
+        sys.stdout.write(sequence)
+        return True
+    return False
